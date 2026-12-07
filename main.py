@@ -104,22 +104,19 @@ def main():
                 st[l] = 1
                 st[-l] = 2
                 seen = [l]
-                stack = [l]
-                ok = True
-                while stack:
-                    for w in occ[-stack.pop()]:
+                for u in seen:
+                    for w in occ[-u]:
                         s = st[w]
                         if not s:
                             st[w] = 1
                             st[-w] = 2
-                            stack.append(w)
                             seen.append(w)
                         elif s == 2:
-                            ok = False
                             break
-                    if not ok:
-                        break
-                if ok:
+                    else:
+                        continue
+                    break
+                else:
                     break
                 for w in seen:
                     st[w] = 0
