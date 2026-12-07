@@ -123,6 +123,7 @@ def main():
         for x in xs:
             if st[x]:
                 continue
+            # Try the polarity with fewer clauses to satisfy first.
             l = x if len(occ[-x]) <= len(occ[x]) else -x
             for l in (l, -l):
                 st[l] = 1
