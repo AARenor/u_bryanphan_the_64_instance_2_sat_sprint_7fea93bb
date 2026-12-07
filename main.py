@@ -1,6 +1,25 @@
 import os
 import gc
+from _collections import defaultdict
+from _json import make_scanner
 from _operator import neg
+
+
+class _Ctx:
+    # Minimal context for the C JSON scanner: it turns the whole input, once the
+    # whitespace is commas, into one list of ints without a Python-level loop.
+    strict = True
+    object_hook = None
+    object_pairs_hook = None
+    parse_float = float
+    parse_int = int
+    parse_constant = None
+    memo = {}
+
+
+SCAN = make_scanner(_Ctx())
+COMMAS = bytes.maketrans(b"\n ", b",,")
+POS = (0).__lt__
 
 
 def tarjan_unsat(n, adj):
@@ -62,9 +81,12 @@ def tarjan_unsat(n, adj):
 
 def main():
     gc.disable()
-    name = os.listdir('/input')[0]
-    with open('/input/' + name, 'rb') as f:
-        v = list(map(int, f.read().split()))
+    name = os.listdir("/input")[0]
+    with open("/input/" + name, "rb") as f:
+        raw = f.read()
+    # Every line ends with a newline, so the translated text ends with a comma: the
+    # extra 0 closes the list and is never read.
+    v = SCAN("[" + raw.translate(COMMAS).decode() + "0]", 0)[0]
     out = []
     p = 1
     for _ in range(v[0]):
@@ -73,30 +95,32 @@ def main():
         p += 2
         q = p + 2 * m
         A = v[p:q:2]
-        B = v[p + 1:q:2]
+        B = v[p + 1 : q : 2]
         p = q
-        if 2 * n > 12 * m:
-            # sparse: relabel the variables that occur
-            vs = set(map(abs, A))
-            vs.update(map(abs, B))
-            u = list(vs)
-            k = len(u)
-            dm = dict(zip(u, range(1, k + 1)))
-            dm.update(zip(map(neg, u), range(-1, -k - 1, -1)))
-            g = dm.__getitem__
-            A = list(map(g, A))
-            B = list(map(g, B))
-            n = k
-        # occ[l]: partners of clauses holding l; setting l false forces them
-        occ = [[] for _ in range(2 * n + 1)]
-        for a, b in zip(A, B):
-            occ[a].append(b)
-            occ[b].append(a)
+        # occ[l]: partners of the clauses holding l; making l false forces them.
+        # Only variables seen in both polarities need a trial: a literal whose
+        # negation is in no clause can always be set true.
+        # Dense instance: a list indexed with negative literals wrapping around.
+        # Very sparse instance: a dict, to avoid allocating 2n+1 lists.
+        if n > 3 * m:
+            occ = defaultdict(list)
+            for a, b in zip(A, B):
+                occ[a].append(b)
+                occ[b].append(a)
+            S = set(A)
+            S.update(B)
+            xs = filter(POS, S.intersection(map(neg, S)))
+        else:
+            occ = [[] for _ in range(2 * n + 1)]
+            for a, b in zip(A, B):
+                occ[a].append(b)
+                occ[b].append(a)
+            xs = [x for x in range(1, n + 1) if occ[x] and occ[-x]]
         st = [0] * (2 * n + 1)  # 1: true, 2: false, 0: free
         sat = True
         waste = 0
         limit = 6 * m + 4 * n + 64
-        for x in [x for x in range(1, n + 1) if occ[x] and occ[-x]]:
+        for x in xs:
             if st[x]:
                 continue
             l = x if len(occ[-x]) <= len(occ[x]) else -x
@@ -126,18 +150,12 @@ def main():
                 sat = False
                 break
             if waste > limit:
-                sat = not tarjan_unsat(n, _adj(n, occ))
+                sat = not tarjan_unsat(n, [occ[-i] for i in range(n + 1)] + [occ[-i] for i in range(-n, 0)])
                 break
-        out.append('SAT' if sat else 'UNSAT')
-    with open('/output/' + name[:-3] + '.out', 'w') as f:
-        f.write('\n'.join(out) + '\n')
-        f.flush()
+        out.append("SAT" if sat else "UNSAT")
+    with open("/output/" + name[:-3] + ".out", "w") as f:
+        f.write("\n".join(out) + "\n")
     os._exit(0)
-
-
-def _adj(n, occ):
-    # adj[l] = occ[-l] with the same negative-index convention
-    return [occ[-i] for i in range(n + 1)] + [occ[-i] for i in range(-n, 0)]
 
 
 main()
