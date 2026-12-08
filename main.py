@@ -2,7 +2,10 @@ import os
 import gc
 from _collections import defaultdict
 from _json import make_scanner
-from _operator import neg
+from _operator import neg, mul
+from itertools import compress
+
+ap = list.append
 
 
 class _Ctx:
@@ -104,18 +107,18 @@ def main():
         # Very sparse instance: a dict, to avoid allocating 2n+1 lists.
         if n > 3 * m:
             occ = defaultdict(list)
-            for a, b in zip(A, B):
-                occ[a].append(b)
-                occ[b].append(a)
+            g = occ.__getitem__
+            list(map(ap, map(g, A), B))
+            list(map(ap, map(g, B), A))
             S = set(A)
             S.update(B)
             xs = filter(POS, S.intersection(map(neg, S)))
         else:
             occ = [[] for _ in range(2 * n + 1)]
-            for a, b in zip(A, B):
-                occ[a].append(b)
-                occ[b].append(a)
-            xs = [x for x in range(1, n + 1) if occ[x] and occ[-x]]
+            g = occ.__getitem__
+            list(map(ap, map(g, A), B))
+            list(map(ap, map(g, B), A))
+            xs = compress(range(1, n + 1), map(mul, map(len, occ[1 : n + 1]), map(len, occ[:-n - 1 : -1])))
         st = [0] * (2 * n + 1)  # 1: true, 2: false, 0: free
         sat = True
         waste = 0
